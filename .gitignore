@@ -1,0 +1,47 @@
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.idea/
+.DS_Store
+
+# Gizli anahtarlar (FACEIT API)
+.env
+
+# Platform tarafından üretilen yerel dosyalar
+android/local.properties
+android/.gradle/
+android/app/debug/
+android/app/profile/
+android/app/release/
+ios/Flutter/Generated.xcconfig
+ios/Flutter/flutter_export_environment.sh
+ios/Pods/
+ios/.symlinks/
+**/xcuserdata/
+
+# Ortam / gizli yapılandırma (şablon hariç)
+.env.*
+!.env.example
+*.local
+
+# İmzalama anahtarları ve servis yapılandırmaları
+*.jks
+*.keystore
+*.p12
+*.p8
+*.mobileprovision
+android/key.properties
+google-services.json
+GoogleService-Info.plist
+
+# Yerel araç / log / kapsam çıktıları
+.vscode/*
+!.vscode/launch.json
+*.log
+coverage/
+.flutter-plugins
+.pub-cache/
+.pub/
