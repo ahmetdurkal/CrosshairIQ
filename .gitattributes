@@ -1,0 +1,3 @@
+# Üretilmiş / üçüncü taraf dosyalar dil istatistiğine sayılmasın
+web/sqflite_sw.js linguist-vendored
+web/sqlite3.wasm linguist-vendored binary
