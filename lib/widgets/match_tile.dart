@@ -44,7 +44,7 @@ class MatchTile extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
                   child: Row(
                     children: [
-                      MapBadge(map: match.map),
+                      MapBadge(map: match.map, size: 48, width: 76),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -101,24 +101,95 @@ class MatchTile extends StatelessWidget {
   }
 }
 
-/// Harita adının ilk iki harfinden oluşan kare rozet.
+/// Harita görünen adını ("Dust II") asset anahtarına ("dust2") çevirir.
+String? mapAssetPath(String map) {
+  const byName = {
+    'dust ii': 'dust2',
+    'dust2': 'dust2',
+    'mirage': 'mirage',
+    'inferno': 'inferno',
+    'nuke': 'nuke',
+    'ancient': 'ancient',
+    'anubis': 'anubis',
+    'vertigo': 'vertigo',
+    'overpass': 'overpass',
+    'train': 'train',
+    'office': 'office',
+    'italy': 'italy',
+  };
+  final key = map
+      .trim()
+      .toLowerCase()
+      .replaceFirst(RegExp(r'^(de|cs|ar)_'), '');
+  final asset = byName[key];
+  return asset == null ? null : 'assets/maps/$asset.jpg';
+}
+
+/// Harita görseli rozeti; görseli olmayan haritalarda baş harflere düşer.
 class MapBadge extends StatelessWidget {
-  const MapBadge({super.key, required this.map, this.size = 44});
+  const MapBadge({super.key, required this.map, this.size = 44, this.width});
   final String map;
+
+  /// Rozetin yüksekliği.
   final double size;
+
+  /// Verilmezse kare ([size]).
+  final double? width;
+
+  @override
+  Widget build(BuildContext context) {
+    final w = width ?? size;
+    final radius = BorderRadius.circular(size * 0.23);
+    final asset = mapAssetPath(map);
+    final fallback = _InitialsBadge(map: map, width: w, height: size, radius: radius);
+    if (asset == null) return fallback;
+    return Container(
+      width: w,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        border: Border.all(color: AppColors.border),
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Image.asset(
+          asset,
+          fit: BoxFit.cover,
+          width: w,
+          height: size,
+          cacheWidth: (w * 3).round(),
+          semanticLabel: map,
+          errorBuilder: (_, __, ___) => fallback,
+        ),
+      ),
+    );
+  }
+}
+
+class _InitialsBadge extends StatelessWidget {
+  const _InitialsBadge({
+    required this.map,
+    required this.width,
+    required this.height,
+    required this.radius,
+  });
+  final String map;
+  final double width;
+  final double height;
+  final BorderRadius radius;
 
   @override
   Widget build(BuildContext context) {
     final compact = map.replaceAll(' ', '');
-    final initials = map == 'Bilinmiyor'
+    final initials = map == 'Bilinmiyor' || compact.isEmpty
         ? '?'
         : compact.substring(0, math.min(2, compact.length)).toUpperCase();
     return Container(
-      width: size,
-      height: size,
+      width: width,
+      height: height,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(size * 0.23),
+        borderRadius: radius,
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -129,7 +200,7 @@ class MapBadge extends StatelessWidget {
         ),
         border: Border.all(color: AppColors.accent.withValues(alpha: 0.35)),
       ),
-      child: Text(initials, style: AppText.display(size * 0.4)),
+      child: Text(initials, style: AppText.display(height * 0.4)),
     );
   }
 }

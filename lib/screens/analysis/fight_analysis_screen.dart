@@ -308,7 +308,7 @@ class _FightEditorState extends ConsumerState<_FightEditor> {
               if (analysis != null) ...[
                 Row(
                   children: [
-                    MapBadge(map: analysis.mapName, size: 32),
+                    MapBadge(map: analysis.mapName, size: 32, width: 52),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
