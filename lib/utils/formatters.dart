@@ -56,9 +56,10 @@ enum Rating {
   final String label;
   final Color color;
 
-  /// Başlangıç nişanı sapması (px): 0-20 iyi, 20-50 orta, 50+ zayıf.
+  /// Başlangıç nişanı sapması (1080p referans px; 1° ≈ 12,6 px):
+  /// 0-40 (≈3°) iyi, 40-120 (≈9,5°) orta, üstü zayıf.
   static Rating offset(double px) =>
-      px <= 20 ? good : (px <= 50 ? medium : poor);
+      px <= 40 ? good : (px <= 120 ? medium : poor);
 
   /// Hedefe giriş süresi (ms): 0-250 iyi, 250-400 orta, 400+ zayıf.
   static Rating timing(num ms) => ms <= 250 ? good : (ms <= 400 ? medium : poor);

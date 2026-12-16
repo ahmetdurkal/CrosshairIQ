@@ -346,6 +346,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('mirage_faceit.dem'), findsOneWidget);
 
+    await t.ensureVisible(find.text('Analizi Başlat'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Analizi Başlat'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));

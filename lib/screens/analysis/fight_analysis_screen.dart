@@ -244,7 +244,7 @@ class _FightEditorState extends ConsumerState<_FightEditor> {
     final ok = await showConfirmDialog(
       context,
       title: 'Çatışmayı sil',
-      message: 'Raund ${fight.round} çatışması ve görselleri kalıcı olarak silinecek.',
+      message: '${fight.title} ve görselleri kalıcı olarak silinecek.',
       confirmLabel: 'Sil',
       destructive: true,
     );

@@ -306,7 +306,10 @@ class _Header extends StatelessWidget {
                   children: [
                     if (analysis.simulated)
                       const MetricChip(
-                          label: 'Simülasyon', icon: Icons.science_outlined, color: AppColors.warning),
+                          label: 'Simülasyon', icon: Icons.science_outlined, color: AppColors.warning)
+                    else
+                      const MetricChip(
+                          label: 'Gerçek ölçüm', icon: Icons.verified_outlined, color: AppColors.win),
                     if (analysis.faceitMatchId != null)
                       const MetricChip(
                           label: 'FACEIT maçına bağlı', icon: Icons.link, color: AppColors.accent),
@@ -417,9 +420,9 @@ class _ReportStep extends StatelessWidget {
               const SizedBox(height: 14),
               StepFrameRow(
                 step: example!.step,
-                label: 'Örnek an · Raund ${example!.duel.round}'
+                label: 'Örnek an · ${example!.duel.title}'
                     '${example!.duel.videoTimeMs == null ? '' : ' · ▶ ${videoTime(example!.duel.videoTimeMs!)}'}',
-                fullscreenTitle: 'Raund ${example!.duel.round} · $title',
+                fullscreenTitle: '${example!.duel.title} · $title',
               ),
             ],
             const SizedBox(height: 14),

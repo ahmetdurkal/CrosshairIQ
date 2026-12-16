@@ -220,11 +220,17 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
         ),
         const SizedBox(height: 16),
         const _Banner(
+          icon: Icons.videocam_outlined,
+          color: AppColors.accent,
+          message: 'Video: gerçek analiz. Kendi atışların sesten, nişan hareketin görüntüden, '
+              "kill'lerin kill feed'den ölçülür; her çatışma o anın kareleriyle anlatılır. "
+              'Sesli, kendi bakış açından (POV) bir kayıt yükle. Uzaklıklar 1080p ekranda px.',
+        ),
+        const SizedBox(height: 10),
+        const _Banner(
           icon: Icons.science_outlined,
           color: AppColors.warning,
-          message: 'Videolarda her çatışma için videodan 4 gerçek kare alınır ve rapor bu '
-              'karelerle anlatılır. Çatışma anlarının tespiti ve metrikler şimdilik '
-              'simülasyondur; gerçek analiz motoru bağlandığında akış aynı kalacak.',
+          message: 'Demo (.dem) analizi şimdilik simülasyondur.',
         ),
         const SizedBox(height: 20),
         FilledButton.icon(

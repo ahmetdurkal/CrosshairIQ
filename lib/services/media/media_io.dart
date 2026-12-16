@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
@@ -21,6 +22,28 @@ Future<UploadedFile?> pickMediaFile() async {
   if (picked == null) return null;
   final size = picked.lengthSync() ?? await picked.length() ?? 0;
   return UploadedFile(name: picked.name, sizeBytes: size, handle: picked);
+}
+
+/// Videoyu multipart (alan adı "file") olarak [url]'e akış halinde gönderir.
+Future<UploadResponse> uploadForAnalysis(
+  UploadedFile file,
+  Uri url, {
+  void Function(double fraction)? onProgress,
+}) async {
+  final handle = file.handle;
+  if (handle is! PlatformFile) throw StateError('dosya içeriği yok');
+  final source = handle.path != null ? File(handle.path!).openRead() : handle.readAsByteStream();
+  final total = file.sizeBytes;
+  var sent = 0;
+  final counted = source.map((chunk) {
+    sent += chunk.length;
+    if (total > 0) onProgress?.call((sent / total).clamp(0, 1).toDouble());
+    return chunk;
+  });
+  final request = http.MultipartRequest('POST', url)
+    ..files.add(http.MultipartFile('file', counted, total, filename: file.name));
+  final response = await http.Response.fromStream(await request.send());
+  return UploadResponse(response.statusCode, response.body);
 }
 
 /// Seçilen videoyu kare çıkarmak için açar. Açılamazsa null.

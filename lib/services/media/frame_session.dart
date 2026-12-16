@@ -1,4 +1,5 @@
-/// Videodan kare çıkarma ve dosya seçme için platform bağımsız arayüz.
+/// Videodan kare çıkarma, dosya seçme ve analiz için yükleme: platform
+/// bağımsız arayüz.
 ///
 /// Gerçek uygulama derleme hedefine göre seçilir:
 /// - Web: tarayıcının `<video>` + `<canvas>` öğeleri (media_web.dart)
@@ -6,7 +7,14 @@
 library;
 
 export 'media_io.dart' if (dart.library.js_interop) 'media_web.dart'
-    show openFrameSession, pickMediaFile;
+    show openFrameSession, pickMediaFile, uploadForAnalysis;
+
+/// [uploadForAnalysis] sonucu: HTTP durum kodu ve yanıt gövdesi.
+class UploadResponse {
+  const UploadResponse(this.statusCode, this.body);
+  final int statusCode;
+  final String body;
+}
 
 /// Açık bir videodan istenen anlardaki kareleri alan oturum.
 abstract class FrameSession {

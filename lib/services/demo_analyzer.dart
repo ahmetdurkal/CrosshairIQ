@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../models/analysis_result.dart';
 import '../models/fight_analysis.dart';
+import 'analysis_server.dart';
 import 'media/frame_session.dart';
 
 /// Analiz edilecek dosyanın platformdan bağımsız özeti.
@@ -22,32 +23,29 @@ class UploadedFile {
 
 /// Demo / video analiz motoru.
 ///
-/// ŞU AN SİMÜLASYONDUR: Gerçek bir .dem ayrıştırıcı veya görüntü işleme
-/// backend'i henüz yok. Dosya yükleme akışı, ilerleme adımları ve sonuç
-/// formatı gerçek motorla birebir aynı olacak şekilde tasarlandı; ileride
-/// sadece [analyze] metodunun içi bir API çağrısıyla değiştirilecek.
+/// **Video**: Gerçek analiz. Video `server/` altındaki analiz sunucusuna
+/// yüklenir; sunucu oyuncunun kendi atışlarını sesten (ve namlu
+/// parlamasından), nişan hareketini görüntü kaymasından, kill'leri kill
+/// feed'den bulur. Her çatışma için videodan 4 kare, sunucunun bulduğu gerçek
+/// anlardan (flick başlangıcı, hedefe varış, düzeltme, atış) alınır.
 ///
-/// Sonuçlar dosya adı + boyutundan türetilen sabit bir tohumla (seed)
-/// üretilir: aynı dosya her seferinde aynı raporu verir.
-///
-/// GERÇEK OLAN KISIM: Video yüklendiğinde her çatışma için videodan 4 kare
-/// (başlangıç nişanı, hedefe giriş, düzeltme, atış anı) gerçekten çıkarılır
-/// ve raporda bu karelerle anlatılır. Kareler videonun zaman çizelgesine
-/// yayılır; çatışma anlarının tespiti ise simülasyondur.
+/// **Demo (.dem)**: ŞU AN SİMÜLASYONDUR. Sonuçlar dosya adı + boyutundan
+/// türetilen sabit bir tohumla üretilir ve "Simülasyon" olarak işaretlenir.
 class DemoAnalyzer {
   const DemoAnalyzer({
     this.stepDuration = const Duration(milliseconds: 850),
     this.openFrames = openFrameSession,
+    this.videoEngine = analyzeVideoOnServer,
   });
 
-  /// Her ilerleme adımının süresi (testlerde kısaltılır).
+  /// Demo simülasyonundaki her ilerleme adımının süresi (testlerde kısaltılır).
   final Duration stepDuration;
 
   /// Videoyu kare çıkarmak için açan fonksiyon (testlerde sahtesi verilir).
   final Future<FrameSession?> Function(UploadedFile file) openFrames;
 
-  /// Kare çıkarma adımının indeksi (bkz. [stepsFor]).
-  static const _frameStep = 1;
+  /// Videoyu analiz eden fonksiyon (varsayılan: analiz sunucusu).
+  final VideoAnalysisEngine videoEngine;
 
   static const demoExtensions = ['dem'];
   static const videoExtensions = ['mp4', 'mov', 'mkv', 'webm', 'avi'];
@@ -68,10 +66,9 @@ class DemoAnalyzer {
           'Rapor hazırlanıyor',
         ]
       : const [
-          'Video okunuyor',
-          'Kareler çıkarılıyor',
-          'Nişangah ve hedef tespit ediliyor',
-          'Nişan metrikleri hesaplanıyor',
+          'Video sunucuya yükleniyor',
+          'Atışlar ve nişan hareketi analiz ediliyor',
+          'Çatışma anlarından kareler alınıyor',
           'Rapor hazırlanıyor',
         ];
 
@@ -85,24 +82,15 @@ class DemoAnalyzer {
     if (source == null) {
       throw ArgumentError('Desteklenmeyen dosya türü: .${file.extension}');
     }
-    var draft = _simulate(file, source, mapHint: mapHint, faceitMatchId: faceitMatchId);
+    if (source == AnalysisSource.video) {
+      return _analyzeVideo(file, mapHint: mapHint, faceitMatchId: faceitMatchId, onProgress: onProgress);
+    }
 
+    final draft = _simulate(file, source, mapHint: mapHint, faceitMatchId: faceitMatchId);
     final steps = stepsFor(source);
     for (var i = 0; i < steps.length; i++) {
-      void report(String label, [double within = 0]) => onProgress?.call(AnalysisProgress(
-            step: i,
-            totalSteps: steps.length,
-            label: label,
-            within: within,
-          ));
-      report(steps[i]);
-      if (source == AnalysisSource.video && i == _frameStep) {
-        draft = await _attachFrames(file, draft, (done, total) {
-          report('${steps[i]} ($done/$total)', done / total);
-        });
-      } else {
-        await Future<void>.delayed(stepDuration);
-      }
+      onProgress?.call(AnalysisProgress(step: i, totalSteps: steps.length, label: steps[i]));
+      await Future<void>.delayed(stepDuration);
     }
     onProgress?.call(
       AnalysisProgress(step: steps.length, totalSteps: steps.length, label: 'Tamamlandı'),
@@ -110,11 +98,77 @@ class DemoAnalyzer {
     return draft;
   }
 
-  /// Her çatışmaya videodan 4 kare ekler. Video açılamazsa (ör. tarayıcının
-  /// oynatamadığı bir codec) taslak karesiz döner; rapor yine oluşur.
-  Future<AnalysisDraft> _attachFrames(
+  // ---------------------------------------------------------------- Video --
+
+  Future<AnalysisDraft> _analyzeVideo(
+    UploadedFile file, {
+    String? mapHint,
+    String? faceitMatchId,
+    void Function(AnalysisProgress progress)? onProgress,
+  }) async {
+    final steps = stepsFor(AnalysisSource.video);
+    void report(int step, String label, [double within = 0]) => onProgress?.call(
+          AnalysisProgress(step: step, totalSteps: steps.length, label: label, within: within),
+        );
+
+    report(0, steps[0]);
+    var analyzing = false;
+    final res = await videoEngine(file, onUpload: (f) {
+      if (f < 1) {
+        report(0, '${steps[0]} (%${(f * 100).floor()})', f);
+      } else if (!analyzing) {
+        analyzing = true;
+        report(1, steps[1]);
+      }
+    });
+    if (!analyzing) report(1, steps[1]);
+
+    if (res.engagements.isEmpty) {
+      throw AnalysisServerException(
+        res.warnings.isNotEmpty
+            ? res.warnings.join(' ')
+            : 'Videoda analiz edilebilir atış bulunamadı.',
+      );
+    }
+
+    final now = DateTime.now();
+    var duels = [for (final e in res.engagements) _duelFrom(e, now)];
+
+    report(2, steps[2]);
+    duels = await _attachFrames(file, duels, res.engagements, (done, total) {
+      report(2, '${steps[2]} ($done/$total)', done / total);
+    });
+
+    report(3, steps[3]);
+    onProgress?.call(AnalysisProgress(step: steps.length, totalSteps: steps.length, label: 'Tamamlandı'));
+
+    // Skor, ölçümü güvenilir çatışmalardan hesaplanır (hiç yoksa hepsinden).
+    final reliable = [
+      for (var i = 0; i < duels.length; i++)
+        if (res.engagements[i].reliable) duels[i],
+    ];
+    return AnalysisDraft(
+      result: AnalysisResult(
+        fileName: file.name,
+        source: AnalysisSource.video,
+        fileSizeBytes: file.sizeBytes,
+        mapName: mapHint ?? _guessMap(file.name),
+        faceitMatchId: faceitMatchId,
+        overallScore: _score(reliable.isEmpty ? duels : reliable),
+        simulated: false,
+        createdAt: now,
+      ),
+      duels: duels,
+    );
+  }
+
+  /// Her çatışmaya videodan, sunucunun bulduğu gerçek anlardan 4 kare ekler.
+  /// Video tarayıcıda/cihazda açılamazsa (ör. desteklenmeyen codec) rapor
+  /// karesiz oluşur.
+  Future<List<FightAnalysis>> _attachFrames(
     UploadedFile file,
-    AnalysisDraft draft,
+    List<FightAnalysis> duels,
+    List<VideoEngagement> engagements,
     void Function(int done, int total) onFrame,
   ) async {
     FrameSession? session;
@@ -123,45 +177,147 @@ class DemoAnalyzer {
     } catch (_) {
       session = null;
     }
-    if (session == null) return draft;
+    if (session == null) return duels;
 
     try {
-      final duration = session.durationMs;
-      final duels = draft.duels;
-      final n = duels.length;
-      final total = n * 4;
-      final rng = math.Random(_stableSeed('frames|${file.name}|${file.sizeBytes}'));
-      final last = math.max(0, duration - 120);
+      final last = math.max(0, session.durationMs - 60);
+      final total = duels.length * 4;
       var done = 0;
       final out = <FightAnalysis>[];
-
-      for (var i = 0; i < n; i++) {
-        final d = duels[i];
-        // Çatışmalar videoya eşit aralıklarla yayılır, dilim içinde biraz kayar.
-        final slot = duration / n;
-        final start = (slot * i + slot * (0.25 + rng.nextDouble() * 0.4)).round();
-        // 4 an: başlangıç -> hedefe varış -> düzeltme sonu -> atış.
-        final entry = start + d.timeToTargetMs;
-        final times = [start, entry, entry + 140, entry + 280].map((t) => t.clamp(0, last)).toList();
-
+      for (var i = 0; i < duels.length; i++) {
         final refs = <String?>[];
-        for (final t in times) {
-          refs.add(await session.capture(t));
+        for (final t in frameTimes(engagements[i])) {
+          refs.add(await session.capture(t.clamp(0, last)));
           onFrame(++done, total);
         }
-        out.add(d.copyWith(
-          videoTimeMs: times.first,
+        out.add(duels[i].copyWith(
           preAimImage: refs[0],
           timingImage: refs[1],
           correctionImage: refs[2],
           shotImage: refs[3],
         ));
       }
-      return AnalysisDraft(result: draft.result, duels: out);
+      return out;
     } finally {
       await session.close();
     }
   }
+
+  /// Bir çatışmanın 4 adımı için videodaki anlar (ms): başlangıç nişanı,
+  /// hedefe varış, düzeltme, atış. Flick yoksa (pre-aim) atıştan önceki
+  /// bekleyiş gösterilir.
+  static List<int> frameTimes(VideoEngagement e) => e.flick
+      ? [e.startMs, e.entryMs, e.correctionMs, e.shotMs + 40]
+      : [e.shotMs - 450, e.shotMs - 200, e.shotMs - 60, e.shotMs + 40];
+
+  static FightAnalysis _duelFrom(VideoEngagement e, DateTime now) {
+    final dist = math.sqrt(e.offsetX * e.offsetX + e.offsetY * e.offsetY);
+    final warn = e.reliable
+        ? ''
+        : ' ⚠ Bu çatışmada yakın bir duvarın arkasından hareket ettiğin için nişan '
+            'dönüşü yürümeden tam ayrılamadı; değerler yanıltıcı olabilir.';
+    return FightAnalysis(
+      analysisId: 0,
+      round: e.index,
+      description: [
+        '▶ ${_clock(e.shotMs)}',
+        '${e.shots} mermi',
+        if (e.kill) 'Kill',
+        if (!e.reliable) 'düşük güven',
+      ].join(' · '),
+      preAimOffsetX: e.offsetX,
+      preAimOffsetY: e.offsetY,
+      preAimNote: '${_videoPreAimNote(e, dist)}$warn',
+      timeToTargetMs: e.timeToTargetMs,
+      timingNote: _videoTimingNote(e),
+      correctionPx: e.correctionPx,
+      correctionNote: _videoCorrectionNote(e),
+      shotResult: e.kill ? ShotResult.hit : ShotResult.noKill,
+      shotNote: _videoShotNote(e),
+      videoTimeMs: e.flick ? e.startMs : math.max(0, e.shotMs - 450),
+      createdAt: now,
+      updatedAt: now,
+    );
+  }
+
+  static String _clock(int ms) {
+    final s = ms ~/ 1000;
+    return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+
+  /// Referans px -> ekran ortasında yaklaşık derece (16:9, 1080p'de 720 px odak).
+  static String _deg(double px) => '${(math.atan(px / 720) * 180 / math.pi).toStringAsFixed(1)}°';
+
+  static String _videoPreAimNote(VideoEngagement e, double dist) {
+    if (!e.flick || dist < 12) {
+      return 'Nişan, ateş ettiğin noktada hazırdı (pre-aim); flick gerekmedi.';
+    }
+    final parts = <String>[];
+    if (e.offsetX.abs() >= 12) {
+      parts.add('${e.offsetX.abs().round()} px ${e.offsetX < 0 ? 'solunda' : 'sağında'}');
+    }
+    if (e.offsetY.abs() >= 12) {
+      parts.add('${e.offsetY.abs().round()} px ${e.offsetY < 0 ? 'altında' : 'üstünde'}');
+    }
+    final where = parts.isEmpty ? '${dist.round()} px uzağında' : parts.join(' ve ');
+    final advice = dist > 150
+        ? ' Açıyı tutarken nişanı rakibin çıkacağı noktaya daha yakın konumla.'
+        : dist > 50
+            ? ' Fena değil; ön nişanı biraz daha hassas tutabilirsin.'
+            : ' İyi ön nişan; sadece küçük bir ayar gerekti.';
+    return 'Başlangıçta nişan, ateş ettiğin noktanın $where (≈${_deg(dist)}).$advice';
+  }
+
+  static String _videoTimingNote(VideoEngagement e) {
+    if (!e.flick) {
+      return e.onTargetHoldMs > 0
+          ? 'Hareket gerekmedi; nişan atıştan ${e.onTargetHoldMs} ms önce hedefteydi.'
+          : 'Hareket gerekmedi; nişan hedefteydi.';
+    }
+    final ms = e.timeToTargetMs;
+    final base = ms <= 200
+        ? 'Hızlı flick: hedefe $ms ms\'de vardın.'
+        : ms <= 350
+            ? 'Hedefe $ms ms\'de vardın; kabul edilebilir ama daha hızlı olabilir.'
+            : 'Hedefe varman $ms ms sürdü; nişanı uzaktan taşımak zorunda kaldın.';
+    final hold = e.onTargetHoldMs > 400
+        ? ' Hedefe vardıktan sonra ateş etmek için ${e.onTargetHoldMs} ms bekledin.'
+        : '';
+    return '$base$hold';
+  }
+
+  static String _videoCorrectionNote(VideoEngagement e) {
+    if (!e.flick) return 'Düzeltme gerekmedi.';
+    final px = e.correctionPx;
+    if (px < 8) return 'Düzeltme gerekmedi; temiz flick.';
+    return e.overflick
+        ? 'Hedefi ${px.round()} px (≈${_deg(px)}) geçtin (overflick) ve geri çektin.'
+        : 'Flick ${px.round()} px (≈${_deg(px)}) kısa kaldı; ek bir düzeltme yaptın.';
+  }
+
+  static String _videoShotNote(VideoEngagement e) {
+    final result = e.kill
+        ? 'Seri kill ile bitti (${e.shots} mermi).'
+        : 'Bu seriden sonra kill tespit edilmedi (${e.shots} mermi).';
+    final moving = e.movingAtShot ? ' Atış anında nişan hâlâ hareket ediyordu; önce dur, sonra ateş et.' : '';
+    return '$result$moving';
+  }
+
+  /// Genel skor: sapma, hız ve kill oranının ağırlıklı ortalaması.
+  static int _score(List<FightAnalysis> duels) {
+    final n = duels.length;
+    if (n == 0) return 0;
+    final avgDist = duels.fold<double>(0, (s, d) => s + d.offsetDistance) / n;
+    final avgMs = duels.fold<double>(0, (s, d) => s + d.timeToTargetMs) / n;
+    final hitRate = duels.where((d) => d.isHit).length / n;
+    return (0.35 * (100 - avgDist / 3).clamp(0, 100) +
+            0.30 * (100 - (avgMs - 150) / 4).clamp(0, 100) +
+            0.35 * hitRate * 100)
+        .round()
+        .clamp(0, 100);
+  }
+
+  // ------------------------------------------------------- Demo simülasyonu --
 
   AnalysisDraft _simulate(
     UploadedFile file,

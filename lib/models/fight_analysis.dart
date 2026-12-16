@@ -3,7 +3,11 @@ import 'dart:math' as math;
 /// Atış anındaki sonuç.
 enum ShotResult {
   hit('İsabet'),
-  miss('Iska');
+  miss('Iska'),
+
+  /// Videodan analizde: seriden sonra kill feed'de kill görülmedi. Iska
+  /// olduğu kesin değildir (isabet edip öldürememiş olabilir).
+  noKill('Kill yok');
 
   const ShotResult(this.label);
   final String label;
@@ -99,6 +103,15 @@ class FightAnalysis {
       math.sqrt(preAimOffsetX * preAimOffsetX + preAimOffsetY * preAimOffsetY);
 
   bool get isHit => shotResult == ShotResult.hit;
+
+  /// Videodan çıkarılan çatışmalarda raund bilinmez; [round] çatışma sırasıdır.
+  bool get isVideoEngagement => videoTimeMs != null;
+
+  /// "Raund 7" / videoda "Çatışma 3".
+  String get title => isVideoEngagement ? 'Çatışma $round' : 'Raund $round';
+
+  /// Kısa etiket: "R7" / "Ç3".
+  String get shortTag => isVideoEngagement ? 'Ç$round' : 'R$round';
 
   /// Liste küçük resmi için ilk bulunan görsel.
   String? get thumbnail =>

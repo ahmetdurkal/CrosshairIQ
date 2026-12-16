@@ -116,14 +116,14 @@ class DuelCard extends StatelessWidget {
                     color: AppColors.accent.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Text('R${d.round}', style: AppText.display(18, color: AppColors.accent)),
+                  child: Text(d.shortTag, style: AppText.display(18, color: AppColors.accent)),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Raund ${d.round}', style: AppText.display(18)),
+                      Text(d.title, style: AppText.display(18)),
                       Text(
                         caption,
                         maxLines: 1,
@@ -157,7 +157,7 @@ class DuelCard extends StatelessWidget {
                     padding: EdgeInsets.only(bottom: s.number == 4 ? 0 : 12),
                     child: StepFrameRow(
                       step: s,
-                      fullscreenTitle: 'Raund ${d.round} · ${s.title}',
+                      fullscreenTitle: '${d.title} · ${s.title}',
                     ),
                   ),
               ],

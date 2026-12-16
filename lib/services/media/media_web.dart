@@ -38,6 +38,38 @@ Future<UploadedFile?> pickMediaFile() {
   return completer.future;
 }
 
+/// Videoyu multipart (alan adı "file") olarak [url]'e gönderir. Tarayıcının
+/// `File` nesnesi doğrudan gönderilir; büyük video belleğe kopyalanmaz.
+Future<UploadResponse> uploadForAnalysis(
+  UploadedFile file,
+  Uri url, {
+  void Function(double fraction)? onProgress,
+}) {
+  final raw = file.handle;
+  if (raw == null) throw StateError('dosya içeriği yok');
+  final completer = Completer<UploadResponse>();
+  final xhr = web.XMLHttpRequest()..open('POST', url.toString());
+  xhr.upload.addEventListener(
+    'progress',
+    ((web.ProgressEvent e) {
+      if (e.lengthComputable && e.total > 0) onProgress?.call(e.loaded / e.total);
+    }).toJS,
+  );
+  xhr.addEventListener(
+    'load',
+    ((web.Event _) => completer.complete(UploadResponse(xhr.status, xhr.responseText))).toJS,
+  );
+  xhr.addEventListener(
+    'error',
+    ((web.Event _) {
+      if (!completer.isCompleted) completer.completeError(StateError('ağ hatası'));
+    }).toJS,
+  );
+  final form = web.FormData()..append('file', raw as web.File, file.name);
+  xhr.send(form);
+  return completer.future;
+}
+
 /// Videoyu gizli bir `<video>` öğesine yükler. Tarayıcı bu formatı
 /// oynatamıyorsa (ör. bazı .mkv / .avi dosyaları) null döner.
 Future<FrameSession?> openFrameSession(UploadedFile file) async {

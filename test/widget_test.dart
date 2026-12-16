@@ -7,6 +7,7 @@ import 'package:crosshair_iq/models/fight_analysis.dart';
 import 'package:crosshair_iq/models/json_utils.dart';
 import 'package:crosshair_iq/models/stats.dart';
 import 'package:crosshair_iq/models/training_item.dart';
+import 'package:crosshair_iq/services/analysis_server.dart';
 import 'package:crosshair_iq/services/demo_analyzer.dart';
 import 'package:crosshair_iq/services/media/frame_session.dart';
 import 'package:crosshair_iq/utils/validators.dart';
@@ -127,7 +128,7 @@ void main() {
     });
   });
 
-  group('Demo analiz motoru (simülasyon)', () {
+  group('Analiz motoru', () {
     const analyzer = DemoAnalyzer(stepDuration: Duration.zero);
 
     test('Uzantıya göre kaynak türü', () {
@@ -156,32 +157,80 @@ void main() {
       }
     });
 
-    test('Video: her çatışmaya 4 kare ve zaman damgası eklenir', () async {
+    test('Video: sunucu sonucundan gerçek rapor ve gerçek anlardan 4 kare', () async {
       final fake = _FakeFrames(60000);
-      final a = DemoAnalyzer(stepDuration: Duration.zero, openFrames: (_) async => fake);
+      final uploads = <double>[];
+      final a = DemoAnalyzer(
+        openFrames: (_) async => fake,
+        videoEngine: (file, {onUpload}) async {
+          for (final f in [0.5, 1.0]) {
+            uploads.add(f);
+            onUpload?.call(f);
+          }
+          return VideoAnalysisResponse.fromJson(_serverJson);
+        },
+      );
       final labels = <String>[];
       final draft = await a.analyze(
-        const UploadedFile(name: 'clip.mp4', sizeBytes: 999),
+        const UploadedFile(name: 'mirage_clip.mp4', sizeBytes: 999),
         onProgress: (p) => labels.add(p.label),
       );
+
+      expect(draft.result.simulated, isFalse);
+      expect(draft.result.mapName, 'Mirage');
+      expect(draft.result.overallScore, inInclusiveRange(0, 100));
+      expect(labels, contains('Video sunucuya yükleniyor (%50)'));
+      expect(labels, contains('Atışlar ve nişan hareketi analiz ediliyor'));
+      expect(labels, contains('Çatışma anlarından kareler alınıyor (8/8)'));
+
+      expect(draft.duels, hasLength(2));
+      final flick = draft.duels[0];
+      expect(flick.title, 'Çatışma 1');
+      expect(flick.preAimOffsetX, -302.0);
+      expect(flick.timeToTargetMs, 83);
+      expect(flick.correctionPx, 44.2);
+      expect(flick.isHit, isTrue);
+      expect(flick.description, '▶ 0:01 · 3 mermi · Kill');
+      expect(flick.correctionNote, contains('overflick'));
+      expect(flick.videoTimeMs, 1200);
+
+      final preaim = draft.duels[1];
+      expect(preaim.shotResult, ShotResult.noKill);
+      expect(preaim.preAimNote, contains('pre-aim'));
+      expect(preaim.preAimNote, contains('⚠'));
+      expect(preaim.description, contains('düşük güven'));
+
+      // Kareler sunucunun bulduğu anlardan: başlangıç, varış, düzeltme, atış+40.
+      expect(fake.times.sublist(0, 4), [1200, 1283, 1317, 1585]);
+      expect(fake.times.sublist(4), [2550, 2800, 2940, 3040]);
       expect(fake.closed, isTrue);
-      expect(fake.times.length, draft.duels.length * 4);
-      expect(fake.times.every((t) => t >= 0 && t < 60000), isTrue);
-      expect(labels, contains('Kareler çıkarılıyor (${fake.times.length}/${fake.times.length})'));
-      int? prev;
       for (final d in draft.duels) {
         expect([d.preAimImage, d.timingImage, d.correctionImage, d.shotImage], everyElement(isNotNull));
-        expect(d.videoTimeMs, isNotNull);
-        if (prev != null) expect(d.videoTimeMs!, greaterThan(prev)); // raund sırasıyla ilerler
-        prev = d.videoTimeMs;
       }
     });
 
     test('Video açılamazsa rapor karesiz oluşur', () async {
-      final a = DemoAnalyzer(stepDuration: Duration.zero, openFrames: (_) async => null);
+      final a = DemoAnalyzer(
+        openFrames: (_) async => null,
+        videoEngine: (file, {onUpload}) async => VideoAnalysisResponse.fromJson(_serverJson),
+      );
       final draft = await a.analyze(const UploadedFile(name: 'x.mkv', sizeBytes: 5));
-      expect(draft.duels, isNotEmpty);
+      expect(draft.duels, hasLength(2));
       expect(draft.duels.every((d) => d.preAimImage == null), isTrue);
+    });
+
+    test('Videoda atış yoksa sunucunun uyarısıyla hata verir', () async {
+      final a = DemoAnalyzer(
+        videoEngine: (file, {onUpload}) async => VideoAnalysisResponse.fromJson(const {
+          'engagements': [],
+          'warnings': ['Videoda ses yok; atışlar sesten tespit edilemedi.'],
+        }),
+      );
+      await expectLater(
+        a.analyze(const UploadedFile(name: 'x.mp4', sizeBytes: 5)),
+        throwsA(isA<AnalysisServerException>()
+            .having((e) => e.message, 'message', contains('ses yok'))),
+      );
     });
 
     test('Desteklenmeyen dosya hata verir', () {
@@ -272,3 +321,27 @@ class _FakeFrames implements FrameSession {
   @override
   Future<void> close() async => closed = true;
 }
+
+const _serverJson = <String, dynamic>{
+  'version': 1,
+  'units': 'ref_px_1080p',
+  'duration_ms': 4600,
+  'has_audio': true,
+  'warnings': <String>[],
+  'engagements': [
+    {
+      'index': 1, 'shot_ms': 1545, 'last_shot_ms': 1745, 'shots': 3,
+      'start_ms': 1200, 'entry_ms': 1283, 'correction_ms': 1317, 'flick': true,
+      'offset_x': -302.0, 'offset_y': -36.3, 'time_to_target_ms': 83,
+      'correction_px': 44.2, 'overflick': true, 'on_target_hold_ms': 262,
+      'shot_speed': 0.0, 'moving_at_shot': false, 'kill': true, 'reliable': true,
+    },
+    {
+      'index': 2, 'shot_ms': 3000, 'last_shot_ms': 3000, 'shots': 1,
+      'start_ms': 3000, 'entry_ms': 3000, 'correction_ms': 3000, 'flick': false,
+      'offset_x': 0.0, 'offset_y': 0.0, 'time_to_target_ms': 0,
+      'correction_px': 0.0, 'overflick': false, 'on_target_hold_ms': 1195,
+      'shot_speed': 0.0, 'moving_at_shot': false, 'kill': false, 'reliable': false,
+    },
+  ],
+};
