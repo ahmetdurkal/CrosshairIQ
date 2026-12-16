@@ -51,6 +51,7 @@ String normalizeMapName(String? raw) {
     'vertigo': 'Vertigo',
     'overpass': 'Overpass',
     'train': 'Train',
+    'cache': 'Cache',
     'office': 'Office',
     'italy': 'Italy',
   };

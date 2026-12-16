@@ -114,6 +114,7 @@ String? mapAssetPath(String map) {
     'vertigo': 'vertigo',
     'overpass': 'overpass',
     'train': 'train',
+    'cache': 'cache',
     'office': 'office',
     'italy': 'italy',
   };
