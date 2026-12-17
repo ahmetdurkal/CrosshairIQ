@@ -48,7 +48,10 @@ Future<UploadResponse> uploadForAnalysis(
   final raw = file.handle;
   if (raw == null) throw StateError('dosya içeriği yok');
   final completer = Completer<UploadResponse>();
-  final xhr = web.XMLHttpRequest()..open('POST', url.toString());
+  final xhr = web.XMLHttpRequest()
+    ..open('POST', url.toString())
+    // Yükleme + analiz için üst sınır (uzun videolar dakikalar sürebilir).
+    ..timeout = 15 * 60 * 1000;
   xhr.upload.addEventListener(
     'progress',
     ((web.ProgressEvent e) {
@@ -59,12 +62,14 @@ Future<UploadResponse> uploadForAnalysis(
     'load',
     ((web.Event _) => completer.complete(UploadResponse(xhr.status, xhr.responseText))).toJS,
   );
-  xhr.addEventListener(
-    'error',
-    ((web.Event _) {
-      if (!completer.isCompleted) completer.completeError(StateError('ağ hatası'));
-    }).toJS,
-  );
+  for (final type in ['error', 'timeout', 'abort']) {
+    xhr.addEventListener(
+      type,
+      ((web.Event _) {
+        if (!completer.isCompleted) completer.completeError(StateError('yükleme başarısız ($type)'));
+      }).toJS,
+    );
+  }
   final form = web.FormData()..append('file', raw as web.File, file.name);
   xhr.send(form);
   return completer.future;

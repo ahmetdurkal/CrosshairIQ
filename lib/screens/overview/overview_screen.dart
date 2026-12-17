@@ -5,6 +5,7 @@ import '../../models/faceit_match.dart';
 import '../../models/user_profile.dart';
 import '../../providers/analysis_provider.dart';
 import '../../providers/faceit_provider.dart';
+import '../../providers/map_provider.dart';
 import '../../providers/navigation_provider.dart';
 import '../../providers/user_provider.dart';
 import '../../theme/app_theme.dart';
@@ -13,11 +14,13 @@ import '../../widgets/charts.dart';
 import '../../widgets/dialogs.dart';
 import '../../widgets/faceit_error_view.dart';
 import '../../widgets/faceit_widgets.dart';
+import '../../widgets/map_performance_tile.dart';
 import '../../widgets/match_tile.dart';
 import '../../widgets/section_card.dart';
 import '../../widgets/skeleton.dart';
 import '../../widgets/stat_card.dart';
 import '../analysis/upload_screen.dart';
+import '../maps/maps_screen.dart';
 import '../matches/match_detail_screen.dart';
 
 /// Genel Bakış: kartlar ve grafik tamamen FACEIT verisinden gelir.
@@ -161,6 +164,7 @@ class OverviewScreen extends ConsumerWidget {
                 const SizedBox(height: 16),
                 _UploadCta(onTap: () => openUpload(context)),
                 const SizedBox(height: 8),
+                const _MapsPreview(),
                 SectionHeader(
                   title: 'Son Maçlar',
                   actionLabel: 'Tümü',
@@ -288,6 +292,42 @@ class _ProfileHero extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// En çok oynanan 3 harita; "Tümü" Harita Analizi ekranını açar.
+class _MapsPreview extends ConsumerWidget {
+  const _MapsPreview();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final report = ref.watch(mapReportProvider).valueOrNull;
+    if (report == null || report.isEmpty) return const SizedBox.shrink();
+    final worst = report.worst;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(
+          title: 'Haritalar',
+          actionLabel: 'Tümü',
+          onAction: () => openMaps(context),
+        ),
+        if (worst != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              'En zayıf haritan ${worst.map}: kazanma oranın genel ortalamanın '
+              '${worst.winRateDiff!.abs().round()} puan altında.',
+              style: AppText.caption,
+            ),
+          ),
+        for (final p in report.maps.take(3))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: MapPerformanceTile(perf: p, onTap: () => openMapDetail(context, p.map)),
+          ),
+      ],
     );
   }
 }

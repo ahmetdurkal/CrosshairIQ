@@ -3,12 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/stats.dart';
 import '../../models/training_item.dart';
+import '../../models/workshop_map.dart';
 import '../../providers/training_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/dialogs.dart';
 import '../../widgets/match_tile.dart';
 import '../../widgets/section_card.dart';
 import '../../widgets/state_views.dart';
+import '../../widgets/workshop_map_tile.dart';
+import '../analysis/upload_screen.dart';
 import 'training_form_sheet.dart';
 
 /// Çalışma Planı: tekrarlayan hatalar + verilere göre önerilen egzersizler.
@@ -116,6 +119,7 @@ class TrainingScreen extends ConsumerWidget {
                   child: _RecommendationCard(
                     rec: r,
                     added: inPlan(r),
+                    onUpload: () => openUpload(context),
                     onAdd: () => _run(
                       context,
                       () => notifier.save(TrainingItem(
@@ -167,6 +171,33 @@ class TrainingScreen extends ConsumerWidget {
                     },
                   ),
                 ),
+
+              // ---- Atölye haritaları ----
+              const SizedBox(height: 4),
+              const SectionHeader(title: 'Atölye Haritaları'),
+              const SectionCard(
+                padding: EdgeInsets.all(12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.info_outline, size: 18, color: AppColors.textSecondary),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        "Haritayı Steam'de açıp \"Abone ol\"a bas. CS2'de Oyna → Atölye "
+                        'Haritaları menüsünden haritayı seçip başlat.',
+                        style: AppText.caption,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (final m in WorkshopMap.catalog)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: WorkshopMapTile(map: m, showSummary: true),
+                ),
             ],
           );
         },
@@ -176,10 +207,16 @@ class TrainingScreen extends ConsumerWidget {
 }
 
 class _RecommendationCard extends StatelessWidget {
-  const _RecommendationCard({required this.rec, required this.added, required this.onAdd});
+  const _RecommendationCard({
+    required this.rec,
+    required this.added,
+    required this.onAdd,
+    required this.onUpload,
+  });
   final Recommendation rec;
   final bool added;
   final VoidCallback onAdd;
+  final VoidCallback onUpload;
 
   @override
   Widget build(BuildContext context) {
@@ -206,28 +243,61 @@ class _RecommendationCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          Text(rec.reason, style: AppText.caption),
-          const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
             children: [
-              const Icon(Icons.fitness_center, size: 16, color: AppColors.textSecondary),
-              const SizedBox(width: 8),
-              Expanded(child: Text(rec.exercise, style: const TextStyle(fontSize: 13))),
+              MetricChip(label: rec.category.label, color: AppColors.accent),
+              if (rec.evidence != null)
+                MetricChip(label: rec.evidence!, icon: Icons.insights_outlined),
             ],
           ),
-          const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerRight,
-            child: added
-                ? const MetricChip(label: 'Planda', color: AppColors.win, icon: Icons.check)
-                : OutlinedButton.icon(
-                    onPressed: onAdd,
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 36)),
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Plana ekle'),
-                  ),
+          const SizedBox(height: 8),
+          Text(rec.reason, style: AppText.caption),
+          if (rec.maps.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Text('Önerilen atölye haritaları',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
+            const SizedBox(height: 6),
+            for (final m in rec.maps)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: WorkshopMapTile(map: m),
+              ),
+          ] else ...[
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.fitness_center, size: 16, color: AppColors.textSecondary),
+                const SizedBox(width: 8),
+                Expanded(child: Text(rec.exercise, style: const TextStyle(fontSize: 13))),
+              ],
+            ),
+          ],
+          const SizedBox(height: 6),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (rec.needsData)
+                FilledButton.icon(
+                  onPressed: onUpload,
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 36)),
+                  icon: const Icon(Icons.upload_file, size: 18),
+                  label: const Text('Video yükle'),
+                ),
+              added
+                  ? const MetricChip(label: 'Planda', color: AppColors.win, icon: Icons.check)
+                  : OutlinedButton.icon(
+                      onPressed: onAdd,
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 36)),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Plana ekle'),
+                    ),
+            ],
           ),
         ],
       ),
@@ -314,6 +384,10 @@ class _TrainingItemCard extends StatelessWidget {
                           ],
                         ),
                       ),
+                      if (WorkshopMap.findIn(item.exercise) case final map?) ...[
+                        const SizedBox(height: 6),
+                        WorkshopMapTile(map: map),
+                      ],
                     ],
                   ],
                 ),

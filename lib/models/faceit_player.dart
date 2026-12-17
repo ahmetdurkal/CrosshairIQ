@@ -49,6 +49,7 @@ class FaceitLifetimeStats {
     required this.currentWinStreak,
     required this.longestWinStreak,
     required this.recentResults,
+    this.maps = const [],
   });
 
   final int matches;
@@ -65,6 +66,9 @@ class FaceitLifetimeStats {
 
   /// Son maç sonuçları, en yeni en başta (true = galibiyet).
   final List<bool> recentResults;
+
+  /// Harita bazlı tüm zamanlar istatistikleri ("segments", type = Map).
+  final List<FaceitMapSegment> maps;
 
   static const empty = FaceitLifetimeStats(
     matches: 0,
@@ -93,6 +97,63 @@ class FaceitLifetimeStats {
       recentResults: [
         for (final r in asList(l['Recent Results'])) parseInt(r) == 1,
       ],
+      maps: FaceitMapSegment.listFrom(json['segments']),
     );
+  }
+}
+
+/// GET /players/{id}/stats/cs2 -> "segments" içindeki tek harita.
+class FaceitMapSegment {
+  const FaceitMapSegment({
+    required this.map,
+    required this.matches,
+    required this.wins,
+    required this.winRate,
+    this.kd,
+    this.avgHs,
+    this.avgKills,
+  });
+
+  /// Normalize edilmiş ad ("Dust II").
+  final String map;
+  final int matches;
+  final int wins;
+
+  /// 0-100
+  final double winRate;
+  final double? kd;
+
+  /// 0-100
+  final double? avgHs;
+  final double? avgKills;
+
+  /// Yalnızca harita segmentleri; aynı harita birden çok modda (5v5, Wingman)
+  /// gelirse en çok maç oynanan kayıt tutulur. En çok oynanan en başta.
+  static List<FaceitMapSegment> listFrom(Object? segments) {
+    final byMap = <String, FaceitMapSegment>{};
+    for (final raw in asList(segments)) {
+      final seg = asMap(raw);
+      if (seg == null) continue;
+      final type = nonEmpty(seg['type'])?.toLowerCase();
+      if (type != null && type != 'map') continue;
+      final label = nonEmpty(seg['label']);
+      final s = asMap(seg['stats']);
+      if (label == null || s == null) continue;
+      final matches = parseInt(s['Matches']) ?? 0;
+      if (matches <= 0) continue;
+      final wins = parseInt(s['Wins']) ?? 0;
+      final m = FaceitMapSegment(
+        map: normalizeMapName(label),
+        matches: matches,
+        wins: wins,
+        winRate: parseDouble(s['Win Rate %']) ?? wins / matches * 100,
+        kd: parseDouble(s['Average K/D Ratio']) ?? parseDouble(s['K/D Ratio']),
+        avgHs: parseDouble(s['Average Headshots %']),
+        avgKills: parseDouble(s['Average Kills']),
+      );
+      final prev = byMap[m.map];
+      if (prev == null || prev.matches < m.matches) byMap[m.map] = m;
+    }
+    return byMap.values.toList()..sort((a, b) => b.matches.compareTo(a.matches));
   }
 }

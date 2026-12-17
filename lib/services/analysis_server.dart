@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:http/http.dart' as http;
 
 import 'demo_analyzer.dart';
 import 'media/frame_session.dart';
@@ -7,7 +10,7 @@ import 'media/frame_session.dart';
 /// `--dart-define=ANALYSIS_SERVER_URL=http://...` ile değiştirilir.
 const analysisServerUrl = String.fromEnvironment(
   'ANALYSIS_SERVER_URL',
-  defaultValue: 'http://localhost:8000',
+  defaultValue: 'http://127.0.0.1:8787',
 );
 
 /// Sunucuya ulaşılamadı ya da sunucu hata döndü.
@@ -135,7 +138,20 @@ Future<VideoAnalysisResponse> analyzeVideoOnServer(
   UploadedFile file, {
   void Function(double fraction)? onUpload,
 }) async {
-  final uri = Uri.parse(analysisServerUrl).resolve('/analyze');
+  final base = Uri.parse(analysisServerUrl);
+  // Önce sunucunun ayakta olduğundan emin ol: aynı portu başka bir uygulama
+  // kullanıyorsa ya da sunucu kapalıysa yükleme sonsuza kadar beklemesin.
+  try {
+    final health = await http.get(base.resolve('/health')).timeout(const Duration(seconds: 5));
+    if (health.statusCode != 200 || !health.body.contains('"ok"')) throw StateError('health');
+  } catch (_) {
+    throw AnalysisServerException(
+      'Analiz sunucusuna ulaşılamadı ($analysisServerUrl). Sunucunun çalıştığından '
+      've bu portu başka bir uygulamanın kullanmadığından emin ol.',
+    );
+  }
+
+  final uri = base.resolve('/analyze');
   final UploadResponse res;
   try {
     res = await uploadForAnalysis(file, uri, onProgress: onUpload);

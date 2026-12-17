@@ -42,7 +42,9 @@ Future<UploadResponse> uploadForAnalysis(
   });
   final request = http.MultipartRequest('POST', url)
     ..files.add(http.MultipartFile('file', counted, total, filename: file.name));
-  final response = await http.Response.fromStream(await request.send());
+  final response = await http.Response.fromStream(
+    await request.send().timeout(const Duration(minutes: 15)),
+  );
   return UploadResponse(response.statusCode, response.body);
 }
 

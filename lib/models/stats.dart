@@ -1,5 +1,6 @@
 import 'fight_analysis.dart';
 import 'training_item.dart';
+import 'workshop_map.dart';
 
 /// Bir grup çatışmanın (bir analiz ya da tüm analizler) özet metrikleri.
 class AimStats {
@@ -60,10 +61,22 @@ class Recommendation {
     required this.reason,
     required this.exercise,
     required this.category,
+    this.maps = const [],
+    this.evidence,
+    this.needsData = false,
   });
 
   final String title;
   final String reason;
   final String exercise;
   final TrainingCategory category;
+
+  /// Bu öneri için Steam Atölyesi haritaları (ilki birincil).
+  final List<WorkshopMap> maps;
+
+  /// Önerinin dayandığı veri, ör. "3 analiz · 12 çatışma".
+  final String? evidence;
+
+  /// Henüz analiz yok: arayüz video yükleme kısayolu gösterir.
+  final bool needsData;
 }

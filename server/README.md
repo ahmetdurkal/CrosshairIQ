@@ -18,16 +18,16 @@ Video hangi çözünürlükte olursa olsun sonuçlar karşılaştırılabilir.
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/uvicorn crosshairiq.app:app --port 8000
+.venv/bin/uvicorn crosshairiq.app:app --port 8787
 ```
 
-Uygulama varsayılan olarak `http://localhost:8000` adresine bağlanır. Başka bir adres için:
+Uygulama varsayılan olarak `http://127.0.0.1:8787` adresine bağlanır. Başka bir adres için:
 
 ```bash
-flutter run --dart-define=ANALYSIS_SERVER_URL=http://192.168.1.20:8000
+flutter run --dart-define=ANALYSIS_SERVER_URL=http://192.168.1.20:8787
 ```
 
-Android emülatöründen bilgisayardaki sunucuya `http://10.0.2.2:8000` ile erişilir.
+Android emülatöründen bilgisayardaki sunucuya `http://10.0.2.2:8787` ile erişilir.
 
 Testler: `.venv/bin/python -m pytest`
 

@@ -69,6 +69,12 @@ class FakeFaceitApi extends FaceitApi {
       currentWinStreak: 2,
       longestWinStreak: 9,
       recentResults: [true, true, false, true, false],
+      maps: [
+        FaceitMapSegment(map: 'Mirage', matches: 120, wins: 79, winRate: 66, kd: 1.32, avgHs: 51),
+        FaceitMapSegment(map: 'Inferno', matches: 80, wins: 32, winRate: 40, kd: 0.91, avgHs: 42),
+        FaceitMapSegment(map: 'Dust II', matches: 60, wins: 33, winRate: 55, kd: 1.15, avgHs: 49),
+        FaceitMapSegment(map: 'Ancient', matches: 3, wins: 2, winRate: 67, kd: 1.4, avgHs: 50),
+      ],
     );
   }
 
@@ -370,6 +376,62 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Raporlar'), findsOneWidget);
     expect(find.text('mirage_faceit.dem'), findsOneWidget);
+  });
+
+  testWidgets('Çalışma Planı: veri yokken başlangıç rutini, atölye haritaları, plana ekle', (t) async {
+    phone(t);
+    await t.pumpWidget(_app(user: _profile, key: _key));
+    await t.pumpAndSettle();
+
+    await t.tap(find.text('Çalışma Planı').last);
+    await t.pumpAndSettle();
+    expect(find.text('Başlangıç rutini'), findsOneWidget);
+    expect(find.text('Video yükle'), findsOneWidget);
+    expect(find.text('Önerilen atölye haritaları'), findsWidgets);
+    expect(find.text('Aim Botz'), findsWidgets);
+    expect(find.text('Recoil Master'), findsWidgets);
+
+    await tapVisible(t, find.text('Plana ekle').first);
+    expect(find.text('Planda'), findsOneWidget);
+
+    // FACEIT harita verisine göre zayıf harita önerisi.
+    await scrollTo(t, find.text('Zayıf harita: Inferno'));
+    expect(find.textContaining('genel ortalamanın 16 puan altında'), findsOneWidget);
+
+    // Plan maddesi Aim Botz egzersizini içerir ve haritaya bağlantı verir.
+    await scrollTo(t, find.text('Tekrarlayan Hatalarım'));
+    await t.drag(find.byType(ListView).first, const Offset(0, -200));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Aim Botz: Sabit botlarda'), findsWidgets);
+
+    await scrollTo(t, find.text('Atölye Haritaları'));
+    await scrollTo(t, find.text('Movement Hub'));
+    expect(find.text('Movement Hub'), findsOneWidget);
+  });
+
+  testWidgets('Harita Analizi: en iyi/zayıf harita, liste ve harita detayı', (t) async {
+    phone(t);
+    await t.pumpWidget(_app(user: _profile, key: _key));
+    await t.pumpAndSettle();
+    await scrollTo(t, find.text('Haritalar'));
+    expect(find.textContaining('En zayıf haritan Inferno'), findsOneWidget);
+
+    await t.tap(find.text('Maçlar').last);
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Harita Analizi'));
+    await t.pumpAndSettle();
+    expect(find.text('Harita Analizi'), findsOneWidget);
+    expect(find.text('En iyi harita'), findsOneWidget);
+    expect(find.text('Odaklan: Inferno'), findsOneWidget);
+    expect(find.text('Yprac Hub'), findsWidgets);
+    await scrollTo(t, find.text('Ancient'));
+    expect(find.text('Az veri'), findsOneWidget);
+
+    await tapVisible(t, find.text('Dust II').last);
+    expect(find.text('Tespitler'), findsOneWidget);
+    expect(find.text('Son Form'), findsOneWidget);
+    await scrollTo(t, find.text('Bu Haritadaki Maçlar'));
+    expect(find.text('Bu Haritadaki Maçlar'), findsOneWidget);
   });
 
   testWidgets('Desteklenmeyen dosya hata mesajı verir', (t) async {

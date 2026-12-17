@@ -8,6 +8,7 @@ import '../../widgets/faceit_error_view.dart';
 import '../../widgets/match_tile.dart';
 import '../../widgets/skeleton.dart';
 import '../../widgets/state_views.dart';
+import '../maps/maps_screen.dart';
 import 'match_detail_screen.dart';
 
 /// Sonuç filtresi.
@@ -47,6 +48,11 @@ class _MatchesScreenState extends ConsumerState<MatchesScreen> {
       appBar: AppBar(
         title: const Text('Maçlar'),
         actions: [
+          IconButton(
+            tooltip: 'Harita Analizi',
+            icon: const Icon(Icons.map_outlined),
+            onPressed: () => openMaps(context),
+          ),
           IconButton(tooltip: 'Yenile', icon: const Icon(Icons.refresh), onPressed: _refresh),
           const SizedBox(width: 4),
         ],
